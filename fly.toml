@@ -25,6 +25,15 @@ primary_region = "iad"
     hard_limit = 250
     soft_limit = 200
 
+  # HTTP health check on GET /health (PR #4) — mirrors the Docker
+  # HEALTHCHECK (PR #6), hitting the plain-HTTP app on internal_port 8080.
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "15s"
+    method = "GET"
+    timeout = "5s"
+    path = "/health"
+
 [[vm]]
   cpu_kind = "shared"
   cpus = 1
