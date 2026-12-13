@@ -202,10 +202,28 @@ async function main() {
       await begin(page, phones[0]);
       await stream(phones[0], 22);
       await stream(phones[1], 22);
-      await page.waitForFunction(() => window.__senwii.cars.every((c) => c.speed > 14), null, { timeout: 20000 });
-      await phones[1].press('A');
-      // Hold until the first mini-turbo tier is banked (that spark buzzes the phone).
-      await page.waitForFunction(() => window.__senwii.cars[1].driftTier >= 1, null, { timeout: 30000 });
+      // The first spark needs 0.9 s of *game* time. Under software GL the
+      // race can finish (cars >14 for several seconds) before that much
+      // time has elapsed on a slow CI runner, so retry on a fresh race
+      // rather than racing the round clock. The assertion is unchanged:
+      // the tier must still be earned through the real drift mechanic.
+      let banked = false;
+      for (let attempt = 0; attempt < 3 && !banked; attempt += 1) {
+        await page.waitForFunction(() => window.__senwii.cars.every((c) => c.speed > 14), null, { timeout: 20000 });
+        await phones[1].press('A');
+        await page.waitForFunction(
+          () => window.__senwii.cars[1].driftTier >= 1 || window.__senwii.race.state !== 'racing',
+          null,
+          { timeout: 20000 },
+        );
+        banked = await page.evaluate(() => window.__senwii.cars[1].driftTier >= 1);
+        if (!banked) {
+          await phones[1].release('A');
+          await page.evaluate(() => window.__senwii.startRace());
+          await page.waitForFunction(() => window.__senwii.race?.state === 'racing', null, { timeout: 20000 });
+        }
+      }
+      if (!banked) throw new Error('could not bank a drift tier in three races');
       let cs = await carState(page);
       T.eq(cs.map((c) => c.drifting), [false, true], 'only P2 drifts');
       await phones[0].press('1');
