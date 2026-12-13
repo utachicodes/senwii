@@ -241,8 +241,10 @@ async function main() {
           rows: document.querySelectorAll('.results > div').length,
           text: document.getElementById('panel').innerText,
         }));
-        info.fin = await page.evaluate(() => [...document.querySelectorAll('.fin')].map((e) => e.textContent));
         await page.waitForFunction(() => [...document.querySelectorAll('.fin')].every((e) => /FINISHED/.test(e.textContent)), null, { timeout: 10000 });
+        // Capture only after the wait above: reading .fin first asserted on
+        // cells snapped before the last car crossed the line.
+        info.fin = await page.evaluate(() => [...document.querySelectorAll('.fin')].map((e) => e.textContent));
         T.eq(info.finished, Array(n).fill(true), 'every human crossed the line');
         T.eq(new Set(info.places).size, n, `places unique: ${info.places}`);
         T.eq(info.rows, 6, 'six racers in the standings');
