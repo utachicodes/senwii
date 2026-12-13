@@ -160,6 +160,23 @@ anything bigger it's the next thing to build.
 
 Set `PORT` to use another port, or `NO_OPEN=1` to skip auto-opening Chrome.
 
+## Tests
+
+Unit tests cover the shared core and game logic. Run them with `npm run test:unit`.
+
+End-to-end tests drive the real games through a browser. Before the first
+run, install the Playwright Chromium browser with
+`npx playwright install chromium`. Then run both suites with
+`npm run test:e2e`, or run one suite at a time with
+`npm run test:e2e:fruit-ninja` or `npm run test:e2e:racing`.
+
+The harness in `tests/e2e/harness.mjs` boots the real server, drives the real
+game pages in headless Chromium, and plays the part of N phones by speaking
+the relay's socket protocol, using the same messages the controller page
+sends. In CI, the `e2e` job in `.github/workflows/deploy.yml` runs on pushes
+and pull requests to `main` and runs `npm run test:e2e` after installing
+Chromium.
+
 ## License
 
 [MIT](LICENSE). Built by [Abdoullah Ndao](https://github.com/utachicodes) on
