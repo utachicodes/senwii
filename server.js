@@ -7,6 +7,7 @@
  *   /                     → game launcher
  *   /controller           → phone controller (the "remote", shared by all games)
  *   /games/<slug>/        → a game's PC client
+ *   /health                 → liveness probe { ok, uptime (s), rooms }
  *
  * The server holds no game state. It is a dumb, low-latency switchboard so the
  * phone's orientation stream reaches the PC with as few hops as possible.
@@ -176,6 +177,16 @@ const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O/1/I/L
 const rooms = new Map();        // code → { code, gameSocketId, slots: [socketId|null] }
 const socketRoom = new Map();   // socket.id → room code (both game and controller sockets)
 const roomCloseTimers = new Map();   // code → Timeout, pending while a room's game socket is away
+
+// Liveness probe for platform health checks / uptime monitors: plain JSON,
+// no auth, nothing about individual rooms beyond how many there are.
+// Registered here, after `rooms` exists, so the count is the live map size;
+// a room in its reclaim grace window still counts (reserved, not closed).
+app.get('/health', (_req, res) => res.json({
+  ok: true,
+  uptime: Math.floor(process.uptime()),
+  rooms: rooms.size,
+}));
 
 function genRoomCode() {
   let code;
