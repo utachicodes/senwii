@@ -4,6 +4,15 @@ const t = suite('fruit-ninja e2e');
 const srv = await startServer();
 const browser = await launchBrowser();
 
+// Close every context a scenario opened, pass or fail (same guard as
+// racing.mjs): a test that throws mid-scenario otherwise leaves its game
+// page rendering under SwiftShader for the rest of the suite, starving
+// every later test — on a slow runner that looks exactly like a hang.
+const run = async (title, fn) => {
+  await t.test(title, fn);
+  for (const ctx of browser.contexts()) await ctx.close().catch(() => {});
+};
+
 // A fast horizontal slash sweeping across the phone's aim, as a stream.
 const SLASH = `(t) => ({ alpha: 0, beta: 90, gamma: 25 * Math.sin(t * 9) })`;
 const VIEW = { width: 960, height: 540 };   // software GL is slow: keep frames small
@@ -39,7 +48,7 @@ const state = (page) => page.evaluate(() => {
 });
 
 try {
-  await t.test('lobby: nothing is thrown until someone says go (unattended page never loses)', async () => {
+  await run('lobby: nothing is thrown until someone says go (unattended page never loses)', async () => {
     const page = await open(null, { lobby: true });
     await sleep(4500);
     const s = await page.evaluate(() => ({
@@ -58,7 +67,7 @@ try {
     await page.context().close();
   });
 
-  await t.test('lobby: A on a phone starts it, and the roster shows who is connected', async () => {
+  await run('lobby: A on a phone starts it, and the roster shows who is connected', async () => {
     const page = await open(null, { lobby: true });
     const a = await Phone.join(browser, srv, await roomOf(page));
     const b = await Phone.join(browser, srv, await roomOf(page));
@@ -72,7 +81,7 @@ try {
     await a.close(); await b.close(); await page.context().close();
   });
 
-  await t.test('lobby: arriving from the launcher with a phone paired auto-starts', async () => {
+  await run('lobby: arriving from the launcher with a phone paired auto-starts', async () => {
     const page = await open(null, {
       lobby: true,
       initScript: `sessionStorage.setItem('senwii.launch', JSON.stringify({ slug: 'fruit-ninja', title: 'Fruit Ninja', icon: 'fruit', c0: '#000', c1: '#222', room: 'LOBBY1', t: Date.now() }));`,
@@ -85,7 +94,7 @@ try {
     await a.close(); await page.context().close();
   });
 
-  await t.test('solo: starts, uses real rules (3 lives), one full-screen cell', async () => {
+  await run('solo: starts, uses real rules (3 lives), one full-screen cell', async () => {
     const page = await open(null);
     await sleep(500);
     const s = await state(page);
@@ -97,7 +106,7 @@ try {
     await page.context().close();
   });
 
-  await t.test('solo: game ends when lives run out and results show; A restarts', async () => {
+  await run('solo: game ends when lives run out and results show; A restarts', async () => {
     const page = await open(null);
     await sleep(2200);      // fruit spawns, nobody slices → misses
     await t.waitFor(page, () => window.__senwii.match.phase === 'over', null, 40000);
@@ -112,7 +121,7 @@ try {
   });
 
   for (const n of [2, 3, 4]) {
-    await t.test(`${n} players: split screen, independent boards`, async () => {
+    await run(`${n} players: split screen, independent boards`, async () => {
       const page = await open(null);
       const room = await roomOf(page);
       const phones = [];
@@ -144,7 +153,7 @@ try {
     });
   }
 
-  await t.test('2 players: one goes out, the other plays on; match ends with a winner', async () => {
+  await run('2 players: one goes out, the other plays on; match ends with a winner', async () => {
     const page = await open(null);
     const room = await roomOf(page);
     const a = await Phone.join(browser, srv, room);
@@ -153,7 +162,19 @@ try {
     await page.evaluate(() => {
       const m = window.__senwii.match; window.__snaps = [];
       setInterval(() => window.__snaps.push({ over: m.slots.filter((x) => m.isOver(x)).length, phase: m.phase }), 50);
+      // Hold P2's board (the phone-reconnecting state: nothing launches and
+      // in-air misses are free) so P1's unattended board is guaranteed to go
+      // out first, on its own. Unheld, both boards bleed lives on the same
+      // spawn schedule and die in the same frame — the snapshot interval
+      // then never sees "one out, match still running", however fast or
+      // slow the machine driving the test happens to be.
+      m.hold(1, true);
     });
+    await t.waitFor(page, () => {
+      const m = window.__senwii.match;
+      return m.phase === 'playing' && m.slots.some((k) => m.isOver(k));
+    }, null, 90000);
+    await page.evaluate(() => window.__senwii.match.hold(1, false));
     await t.waitFor(page, () => window.__senwii.match.phase === 'over', null, 90000);
     const snaps = await page.evaluate(() => window.__snaps);
     t.ok(snaps.some((x) => x.over === 1 && x.phase === 'playing'), 'one board out while the match was still running');
@@ -168,8 +189,13 @@ try {
     await a.close(); await b.close(); await page.context().close();
   });
 
-  await t.test('a phone joining mid-round gets a board; leaving forfeits it', async () => {
-    const page = await open(null);
+  await run('a phone joining mid-round gets a board; leaving forfeits it', async () => {
+    // Practice mode (infinite lives) on purpose: the leaver only forfeits
+    // after the 10 s reconnect grace, and real-rules P1 — unattended in
+    // this test — would lose its 3 lives and end the match long before
+    // that grace expires, so "still playing" could never hold. Lives are
+    // not what this scenario is about; join/leave are unaffected.
+    const page = await open(null, { query: '?practice' });
     const room = await roomOf(page);
     const a = await Phone.join(browser, srv, room);
     await t.waitFor(page, () => window.__senwii.match.slots.length === 1 && window.__senwii.link.slots[0]?.occupied);
@@ -177,12 +203,20 @@ try {
     await t.waitFor(page, () => window.__senwii.match.slots.length === 2);
     t.eq((await state(page)).cells.length, 2);
     await b.disconnect();
-    await t.waitFor(page, () => window.__senwii.match.isOver(1));
+    // Poll for the whole post-forfeit state, not just B's forfeit: B only
+    // goes out once the 10 s leave-grace expires (harness default wait is
+    // 15 s, so allow 30 s on a slow runner), and the match must still be
+    // running with P1's board alive at that moment.
+    await t.waitFor(page, () => {
+      const m = window.__senwii.match;
+      return m.isOver(1) && m.phase === 'playing' && !m.isOver(0);
+    }, null, 30000);
     t.eq((await state(page)).phase, 'playing');
+    t.eq(await page.evaluate(() => window.__senwii.match.isOver(0)), false, 'the board that stayed is not out');
     await a.close(); await b.close(); await page.context().close();
   });
 
-  await t.test('practice mode (?practice) never ends', async () => {
+  await run('practice mode (?practice) never ends', async () => {
     const page = await open(null, { query: '?practice' });
     await sleep(9000);
     const s = await state(page);

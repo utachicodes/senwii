@@ -29,6 +29,11 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
+    # A hung browser/driver step must fail in minutes, not sit in the
+    # deploy-vps concurrency queue blocking every later run for hours
+    # (the default job timeout). The full suite takes a few minutes on a
+    # runner; 15 leaves generous headroom for a slow machine.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
