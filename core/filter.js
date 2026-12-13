@@ -26,6 +26,7 @@ export class OneEuro {
       this.x = value;
       return value;
     }
+    if (!(dt > 0)) return this.x;   // dt=0/NaN: no elapsed time — dividing would poison dx with NaN
     const dRaw = (value - this.x) / dt;
     this.dx += OneEuro.alpha(this.dCutoff, dt) * (dRaw - this.dx);
     const cutoff = this.minCutoff + this.beta * Math.abs(this.dx);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SwingDetector, lineDiff } from './gesture.js';
+import { SwingDetector, angleDiff, lineDiff } from './gesture.js';
 import { gripTilt } from './orientation.js';
 import { bodyAxes } from './orientation.js';
 
@@ -69,6 +69,22 @@ test('a swing reports its travel vector (vx, vy) — finite, matching its angle'
   assert.ok(s.vx > 0 && s.vy > 0, 'right and down in cursor space');
   assert.ok(Math.abs(Math.atan2(s.vy, s.vx) - s.angle) < 1e-9, 'angle is the direction of (vx, vy)');
   assert.ok(Math.abs(s.vx / Math.hypot(s.vx, s.vy) - 120 / Math.hypot(120, 300)) < 0.02, 'sideways share');
+});
+
+test('angleDiff wraps to (−π, π] with the +π edge kept positive', () => {
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-12, `${a} vs ${b}`);
+  near(angleDiff(0.3, 0.1), 0.2);
+  near(angleDiff(0.1, 0.3), -0.2);
+  near(angleDiff(0, 0), 0);
+  // Seam: just past ±π flips sign; exactly +π stays (closed end).
+  near(angleDiff(Math.PI + 0.1, 0), -Math.PI + 0.1);
+  near(angleDiff(-Math.PI - 0.1, 0), Math.PI - 0.1);
+  near(angleDiff(Math.PI, 0), Math.PI);
+  near(angleDiff(-Math.PI, 0), Math.PI, '−π maps to +π (open end)');
+  near(angleDiff(3 * Math.PI, 0), Math.PI, 'whole turns cancel');
+  // Antisymmetry away from the seam (swordplay's AI guard chases angleDiff).
+  near(angleDiff(2.9, -2.9), 5.8 - 2 * Math.PI);
+  near(angleDiff(-2.9, 2.9), -(5.8 - 2 * Math.PI));
 });
 
 test('lineDiff treats a blade and its flip as the same line', () => {
