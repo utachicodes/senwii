@@ -29,12 +29,13 @@ const open = async (_unused, opts = {}) => {
 
 // Slash across a cell with the real mouse (drives slot 0 whenever its phone isn't streaming).
 async function mouseSlash(page, cell, until) {
+  const m = 24; // keep the stroke well inside the cell so it never bleeds into a neighbour
   for (let i = 0; i < 400; i += 1) {
     if (await page.evaluate(until)) return true;
     await sleep(40);        // fruit arrives on its own schedule; don't burn the attempts before it exists
-    const y = cell[1] + cell[3] * (0.25 + 0.5 * ((i * 0.37) % 1));
-    await page.mouse.move(cell[0] + 6, y);
-    for (let k = 1; k <= 6; k += 1) await page.mouse.move(cell[0] + (cell[2] - 12) * (k / 6), y + (i % 2 ? 20 : -20) * (k / 6));
+    const y = cell[1] + m + (cell[3] - m * 2) * (0.25 + 0.5 * ((i * 0.37) % 1));
+    await page.mouse.move(cell[0] + m, y);
+    for (let k = 1; k <= 6; k += 1) await page.mouse.move(cell[0] + m + (cell[2] - m * 2) * (k / 6), y + (i % 2 ? 12 : -12) * (k / 6));
   }
   return page.evaluate(until);
 }
@@ -142,10 +143,11 @@ try {
       await t.waitFor(page, () => window.__senwii.inputs.get(1)?.pointer.live === true, null, 20000);
       t.ok(await page.evaluate(() => !window.__senwii.inputs.get(0).pointer.live), 'P1 pointer not driven by P2');
       await phones[1].stopStream();
-      t.ok(await mouseSlash(page, s.cells[0], () => window.__senwii.match.board(0).state.score > 0), 'P1 slashed a fruit');
+      const before = await state(page);
+      t.ok(await mouseSlash(page, s.cells[0], () => window.__senwii.match.board(0).state.score > before.boards[0].score), 'P1 slashed a fruit');
       const after = await state(page);
-      t.ok(after.boards[0].score > 0, 'P1 scored');
-      t.ok(after.boards.slice(1).every((b) => b.score === 0), 'others untouched');
+      t.ok(after.boards[0].score > before.boards[0].score, 'P1 scored');
+      t.ok(after.boards.slice(1).every((b, i) => b.score === before.boards[i + 1].score), 'others untouched');
       await shot(page, `fn-${n}p`);
       t.ok(page.errors.length === 0, `page errors: ${page.errors}`);
       for (const p of phones) await p.close();
