@@ -28,16 +28,17 @@ const open = async (_unused, opts = {}) => {
 };
 
 // Slash across a cell with the real mouse (drives slot 0 whenever its phone isn't streaming).
-async function mouseSlash(page, cell, until) {
+async function mouseSlash(page, cell, targetScore) {
   const m = 24; // keep the stroke well inside the cell so it never bleeds into a neighbour
+  const scored = () => page.evaluate((n) => window.__senwii.match.board(0).state.score >= n, targetScore);
   for (let i = 0; i < 400; i += 1) {
-    if (await page.evaluate(until)) return true;
+    if (await scored()) return true;
     await sleep(40);        // fruit arrives on its own schedule; don't burn the attempts before it exists
     const y = cell[1] + m + (cell[3] - m * 2) * (0.25 + 0.5 * ((i * 0.37) % 1));
     await page.mouse.move(cell[0] + m, y);
     for (let k = 1; k <= 6; k += 1) await page.mouse.move(cell[0] + m + (cell[2] - m * 2) * (k / 6), y + (i % 2 ? 12 : -12) * (k / 6));
   }
-  return page.evaluate(until);
+  return scored();
 }
 const state = (page) => page.evaluate(() => {
   const m = window.__senwii.match;
@@ -144,9 +145,10 @@ try {
       t.ok(await page.evaluate(() => !window.__senwii.inputs.get(0).pointer.live), 'P1 pointer not driven by P2');
       await phones[1].stopStream();
       const before = await state(page);
-      t.ok(await mouseSlash(page, s.cells[0], () => window.__senwii.match.board(0).state.score > before.boards[0].score), 'P1 slashed a fruit');
+      const target = before.boards[0].score + 1;
+      t.ok(await mouseSlash(page, s.cells[0], target), 'P1 slashed a fruit');
       const after = await state(page);
-      t.ok(after.boards[0].score > before.boards[0].score, 'P1 scored');
+      t.ok(after.boards[0].score >= target, 'P1 scored');
       t.ok(after.boards.slice(1).every((b, i) => b.score === before.boards[i + 1].score), 'others untouched');
       await shot(page, `fn-${n}p`);
       t.ok(page.errors.length === 0, `page errors: ${page.errors}`);
