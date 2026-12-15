@@ -16,7 +16,7 @@
     "tv": "open -na 'Google Chrome' --args --user-data-dir=$HOME/.openwii-chrome --no-first-run --no-default-browser-check --autoplay-policy=no-user-gesture-required --new-window https://localhost:8443/",
     "dev": "node --watch server.js",
     "cert": "node scripts/gen-cert.js",
-    "test": "npm run test:unit",
+    "test": "bun run test:unit",
     "test:unit": "node --test \"core/**/*.test.mjs\" \"games/**/*.test.mjs\" \"server/**/*.test.mjs\"",
     "test:e2e": "node tests/e2e/fruit-ninja.mjs && node tests/e2e/racing.mjs",
     "test:e2e:fruit-ninja": "node tests/e2e/fruit-ninja.mjs",

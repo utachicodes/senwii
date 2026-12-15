@@ -1,14 +1,20 @@
 # Runs behind a platform's own TLS-terminating edge (Fly.io, Render, Railway,
 # a reverse proxy) — see TRUST_PROXY in server.js and README's "Running
-# online" section. Not meant for LAN play: for that, run `npm start` on bare
+# online" section. Not meant for LAN play: for that, run `bun run start` on bare
 # metal, since it needs the host's real network interfaces for the LAN IP
 # scan and the self-signed cert that a container can't usefully provide.
+FROM oven/bun:1-slim AS deps
+
+WORKDIR /app
+
+COPY package.json bun.lock ./
+RUN bun install --production --frozen-lockfile
+
 FROM node:22-slim
 
 WORKDIR /app
 
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+COPY --from=deps /app/node_modules ./node_modules
 
 COPY . .
 

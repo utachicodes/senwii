@@ -63,8 +63,8 @@ motion-capable phone browser on the **same Wi-Fi**.
 ```bash
 git clone https://github.com/utachicodes/SenWii.git
 cd SenWii
-npm ci
-npm start
+bun install
+bun run start
 ```
 
 1. Open **https://localhost:8443/** on your computer. On macOS, Chrome opens
@@ -120,7 +120,7 @@ reads it from `?room=`.
 
 ## Running online
 
-`npm start`'s self-signed cert and LAN IP scan are a local-play convenience:
+`bun run start`'s self-signed cert and LAN IP scan are a local-play convenience:
 they don't mean anything once this isn't running on your own network. For a
 public deployment, a platform's own edge (Fly.io, Render, Railway, an nginx
 box you run yourself) terminates real TLS and forwards plain HTTP to the
@@ -162,19 +162,19 @@ Set `PORT` to use another port, or `NO_OPEN=1` to skip auto-opening Chrome.
 
 ## Tests
 
-Unit tests cover the shared core and game logic. Run them with `npm run test:unit`.
+Unit tests cover the shared core and game logic. Run them with `bun run test:unit`.
 
 End-to-end tests drive the real games through a browser. Before the first
 run, install the Playwright Chromium browser with
 `npx playwright install chromium`. Then run both suites with
-`npm run test:e2e`, or run one suite at a time with
-`npm run test:e2e:fruit-ninja` or `npm run test:e2e:racing`.
+`bun run test:e2e`, or run one suite at a time with
+`bun run test:e2e:fruit-ninja` or `bun run test:e2e:racing`.
 
 The harness in `tests/e2e/harness.mjs` boots the real server, drives the real
 game pages in headless Chromium, and plays the part of N phones by speaking
 the relay's socket protocol, using the same messages the controller page
 sends. In CI, the `e2e` job in `.github/workflows/deploy.yml` runs on pushes
-and pull requests to `main` and runs `npm run test:e2e` after installing
+and pull requests to `main` and runs `bun run test:e2e` after installing
 Chromium.
 
 ## License
